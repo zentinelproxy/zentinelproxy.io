@@ -50,8 +50,11 @@ mise run serve      # zola serve --drafts, on http://127.0.0.1:1111
 | `python3 scripts/check_links.py content` | check internal links; `zola check` does not see absolute-path links, and `/docs/...` links fail because the docs are served at the root of docs.zentinelproxy.io |
 
 **Zola version.** `mise.toml` pins zola 0.22.1, and the Cloudflare Pages
-build must use the same version (`ZOLA_VERSION=0.22.1` in the project's build
-settings, which live in the Cloudflare dashboard, not in this repository).
+build must use the same version. That build does not read `mise.toml`: its
+build command, set in the Cloudflare dashboard (Pages project
+`zentinelproxy-io`, Settings, Build configuration), downloads the zola release
+by URL (`.../download/v0.22.1/zola-v0.22.1-x86_64-unknown-linux-gnu.tar.gz`).
+Change both together.
 `config.toml` uses 0.22's highlighting block (`[markdown.highlighting]
 style = "class"`) and `sass/_syntax.scss` styles its output; an older zola
 ignores the block and ships unhighlighted code. Zola 0.23 changes the template
