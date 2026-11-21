@@ -2,7 +2,7 @@
 title = "Zero-Cost Until You Clone: What Rewriting ModSecurity in Rust Bought Us"
 description = "zentinel-modsec is a ModSecurity engine written from scratch in Rust that runs the stock OWASP Core Rule Set. On a handful of rules it is six to nine times faster than libmodsecurity; on the full CRS, about three times. For most of this year a single .to_vec() spent two thirds of every request copying rules, and our libinjection turned out not to be libinjection at all. Here is what the rewrite bought, where Rust did not make it fast for free, and why the number we watch most closely is not a benchmark."
 date = 2026-11-21
-draft = true
+draft = false
 [taxonomies]
 tags = ["waf", "modsecurity", "rust", "performance", "engineering"]
 +++
