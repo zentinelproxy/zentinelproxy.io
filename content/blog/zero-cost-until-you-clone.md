@@ -1,14 +1,11 @@
 +++
 title = "Zero-Cost Until You Clone: What Rewriting ModSecurity in Rust Bought Us"
-description = "zentinel-modsec is a ModSecurity engine written from scratch in Rust, and it runs the stock OWASP Core Rule Set. Against a tiny ruleset it is several times faster than libmodsecurity. Against the full CRS the lead is much smaller, and for months a single .to_vec() was spending two thirds of every request copying rules. Here is what the rewrite actually bought, where Rust did not make it fast for free, and why the number we watch most closely is not a benchmark."
+description = "zentinel-modsec is a ModSecurity engine written from scratch in Rust that runs the stock OWASP Core Rule Set. On a handful of rules it is six to nine times faster than libmodsecurity; on the full CRS, about three times. For most of this year a single .to_vec() spent two thirds of every request copying rules, and our libinjection turned out not to be libinjection at all. Here is what the rewrite bought, where Rust did not make it fast for free, and why the number we watch most closely is not a benchmark."
 date = 2026-11-21
 draft = true
 [taxonomies]
 tags = ["waf", "modsecurity", "rust", "performance", "engineering"]
 +++
-
-<!-- DRAFT. Every figure marked [[MEASURE …]] is re-measured on a quiet
-machine before this is published; the surrounding claims depend on them. -->
 
 Zentinel runs ModSecurity rules in two ways. The
 [ModSecurity agent](https://github.com/zentinelproxy/zentinel-agent-modsec)
@@ -21,11 +18,13 @@ it and `#![deny(unsafe_code)]` at the top of the crate. It loads the stock
 [OWASP Core Rule Set](https://coreruleset.org/) (CRS) and evaluates it.
 
 Rewriting a security engine that already exists is the kind of project that
-deserves a hard look at whether it pays for itself. This week zentinel-modsec
-reached [0.7.0](https://github.com/zentinelproxy/zentinel-modsec/releases/tag/v0.7.0),
-and most of what landed in it came from people outside the project. It is a
-good moment to say what the rewrite bought, and where Rust did not make it
-fast on its own.
+deserves a hard look at whether it pays for itself. Today zentinel-modsec
+reached [0.8.0](https://github.com/zentinelproxy/zentinel-modsec/releases/tag/v0.8.0),
+the ZentinelSec agent
+[0.5.0](https://github.com/zentinelproxy/zentinel-agent-zentinelsec/releases/tag/v0.5.0)
+ships it, and much of what landed in both came from people outside the project.
+It is a good moment to say what the rewrite bought, and where Rust did not make
+it fast, or right, on its own.
 
 ## Why not just wrap the C++ library?
 
@@ -44,8 +43,8 @@ themselves has the same problem in their own pipeline.
 
 zentinel-modsec has no system dependency. The ZentinelSec agent is one binary
 that `zentinel bundle install zentinelsec` drops into place, on Linux and
-macOS, with nothing else to install. For an agent that sits in the request
-path of every request, that matters more to us than any single benchmark.
+macOS, with nothing else to install. For an agent that sits in the path of
+every request, that matters more to us than any single benchmark.
 
 ## Where the speed comes from
 
@@ -59,26 +58,26 @@ The engine does most of its work once, when the rules load:
   selections such as `ARGS:/^user/` compile on first use and are shared by
   every request after that. The one exception is a pattern that contains a
   `%{…}` macro, which has to be expanded per request.
-- **No FFI in the hot path.** `@detectSQLi` runs in Rust, with no C call per
-  argument. [[REVISE once #84's port lands: until now it was an approximation
-  of libinjection, not a port; see the section on #84.]]
+- **libinjection is ported, not linked.** As of 0.8.0, `@detectSQLi` is a
+  line-by-line Rust port of libinjection, so it never crosses an FFI boundary.
+  Until 0.8.0 it was something else, which is its own section below.
 - **Bodies are scanned with SIMD-accelerated search.** Multipart bodies are
   split with `memchr::memmem` since
   [#67](https://github.com/zentinelproxy/zentinel-modsec/pull/67).
 
 On a small ruleset, that shows. Our comparison benchmark
-(`benches/libmodsec_compare.rs`) runs both engines on the same rules through
-request phases 1 and 2:
+(`benches/libmodsec_compare.rs`) runs both engines on the same few rules
+through request phases 1 and 2, on an Apple M4 with libmodsecurity 3.0.16:
 
-| Small ruleset | zentinel-modsec | libmodsecurity 3 |
+| A few rules | zentinel-modsec 0.8.0 | libmodsecurity 3.0.16 |
 |---|---|---|
-| Clean request | [[MEASURE 1.34 µs]] | [[MEASURE 5.65 µs]] |
-| SQL injection detected | [[MEASURE 1.40 µs]] | [[MEASURE 16.03 µs]] |
-| Body processing | [[MEASURE 1.45 µs]] | [[MEASURE 12.91 µs]] |
+| Clean request | 0.61 µs | 5.76 µs |
+| SQL injection in the query | 1.98 µs | 15.21 µs |
+| SQL injection in a form body | 1.93 µs | 12.31 µs |
 
-That table is also a correction. An earlier version claimed 10 to 30 times;
-the benchmark had never reached the detection rule on either engine, so it
-was timing an empty hot path. We wrote about that in
+Six to nine times. That table is also a correction. An earlier version claimed
+10 to 30 times; the benchmark had never reached the detection rule on either
+engine, so it was timing an empty hot path. We wrote about that in
 [Benchmarks Should Be Able to Fail](@/blog/benchmarks-should-be-able-to-fail.md),
 and every benchmark since then checks that the rules actually fire before it
 times anything.
@@ -88,7 +87,7 @@ times anything.
 A handful of rules is not what anyone deploys. The number that matters is the
 full CRS, around 700 rules, on an ordinary request. Until this week we did not
 have a like-for-like measurement of that, so we wrote one
-([zentinel-modsec#[[PR]]](https://github.com/zentinelproxy/zentinel-modsec)):
+([zentinel-modsec#90](https://github.com/zentinelproxy/zentinel-modsec/pull/90)):
 both engines load the same CRS 4.25.0 checkout and run the same three
 requests through connection, headers, body and logging. Before timing, each
 engine has to block a SQL injection and a disallowed method and let the three
@@ -96,21 +95,30 @@ requests through. That check caught a mistake in the harness on its first
 run: we were reading libmodsecurity's verdict after the logging phase instead
 of after phase 2, where a connector reads it, and the attacks looked allowed.
 
-| Full CRS 4.25.0 (698 rules) | zentinel-modsec 0.7.0 | libmodsecurity 3.0.16 |
+| Full CRS 4.25.0 (698 rules) | zentinel-modsec 0.8.0 | libmodsecurity 3.0.16 |
 |---|---|---|
-| `GET /products?category=books` | [[MEASURE]] | [[MEASURE]] |
-| Form `POST` | [[MEASURE]] | [[MEASURE]] |
-| JSON `POST` | [[MEASURE]] | [[MEASURE]] |
+| `GET` with a query | 106 µs | 345 µs |
+| Form `POST` | 132 µs | 424 µs |
+| JSON `POST` | 146 µs | 446 µs |
 
-[[MEASURE: one paragraph on the ratio. Preliminary runs on a loaded machine
-put it near 1-2x, far from the small-ruleset 4-11x. Say plainly which it is
-and why the gap narrows: most of the time is now spent evaluating several
-hundred rules, which both engines must do.]]
+About three times, not six to nine. Most of a request's time now goes into
+evaluating several hundred rules, and both engines have to do that work. A
+small ruleset flatters whichever engine has less overhead per request; the full
+rule set measures the engine. These are medians of three runs on the same
+machine, and they moved by less than five percent between runs.
+
+This morning the gap was smaller. 0.7.0, released earlier today, takes 146 µs
+for the same `GET`, 191 µs for the form and 213 µs for the JSON body; 0.8.0
+takes about 30% less on all three. Most of that came from four pull requests
+by [Philipp Hossner](https://github.com/phihos), each found in a profile
+([#91](https://github.com/zentinelproxy/zentinel-modsec/pull/91) to
+[#94](https://github.com/zentinelproxy/zentinel-modsec/pull/94)), and some
+from the libinjection port further down. The largest of his stopped building a `"ARGS:name"` string and copying the value for every
+argument a rule looks at, only to throw both away when the operator does not
+match. That was 28 to 30 percent of a request. Which brings us to the biggest
+copy of all.
 
 ## Zero-cost, until you clone
-
-For most of this year, the full-CRS number was much worse, and the reason fit
-in one line.
 
 Rust's abstractions are called zero-cost: iterators, borrows and generics
 compile down to what you would have written by hand. The language does not
@@ -130,7 +138,7 @@ the same time. Copying the rules out makes the error go away. It also copies
 every compiled rule of the phase, on every request, and the CRS has almost 700
 of them.
 
-The fix, from [Philipp Hossner](https://github.com/phihos) in
+The fix, also from Philipp, in
 [#75](https://github.com/zentinelproxy/zentinel-modsec/pull/75), is three
 lines:
 
@@ -148,11 +156,12 @@ went from 783 µs to 245 µs, a form `POST` from 891 µs to 322 µs, and a JSON
 `POST` from 927 µs to 355 µs. He also added a test, with a counting allocator,
 that fails if skipped rules start allocating copies again.
 
-The copy had been there since the engine's first commit, in January. No microbenchmark could have
-found it: with three rules, copying three rules is free. It took a benchmark
-with the real rule set, and someone who read the profile. That is the lesson
-we take from it. Rust made the cost visible and made the fix small. It did not
-make the code fast, and it did not tell us to look.
+The copy had been there since the engine's first commit, in January. No
+microbenchmark could have found it: with three rules, copying three rules is
+free. It took a benchmark with the real rule set, and someone who read the
+profile. That is the lesson we take from it. Rust made the cost visible and
+made the fix small. It did not make the code fast, and it did not tell us to
+look.
 
 ## Fast is worth nothing if it is wrong
 
@@ -173,6 +182,7 @@ improvement cannot be lost silently later.
 | 0.5.0 | 4,806 |
 | 0.6.0 | 4,900 |
 | 0.7.0 | 4,949 |
+| 0.8.0 | 4,969 |
 
 The reference for every disputed case is the ModSecurity v3 source, not
 another reimplementation. Where we knowingly differ from it, the difference is
@@ -182,14 +192,54 @@ with the v3 file it was checked against. Input that v3 would not accept but
 that is harmless to accept is accepted with a warning at load time, never
 silently.
 
+The pass count is a good gate. It is not the whole truth, and the last week
+showed us where it ends.
+
+## It was not libinjection
+
+CRS detects SQL injection with `@detectSQLi`, which in ModSecurity is
+libinjection: a tokenizer that folds a value into a short fingerprint, and a
+list of about 8,000 fingerprints that mean SQL. Our README said we had a pure
+Rust port of it.
+
+We did not. When [PQCrypta](https://github.com/PQCrypta) reported that CRS
+942100 blocked ordinary crawlers on their proxy
+([#84](https://github.com/zentinelproxy/zentinel-modsec/issues/84)), we found
+that `src/libinjection/sqli.rs` ran 30 regular expressions, then a tokenizer of
+its own, and flagged a value if any short slice of the token string appeared in
+a hand-written list of about 50 entries. `Mozilla/5.0 (` tokenized to a
+fragment on that list, and under the stock CRS that one match was enough to
+block AhrefsBot, PetalBot and other crawlers. libinjection itself lets every
+one of them through.
+
+The CRS pass count had not caught it, because the regression suite tests the
+requests its authors wrote, and none of them is a crawler. It took someone
+running the engine on real traffic.
+
+0.8.0 replaces the file with a line-by-line port of libinjection v4.0.2, the
+version ModSecurity v3 itself uses, keeping C's names for every function and
+C's quirks where they decide a verdict, down to signed `char` and the byte past
+the end of the string. The fingerprint table is generated from libinjection's
+own header by a script in the repository. We compiled the C library, fed both
+449,487 inputs (libinjection's own test data plus 300,000 generated ones), and
+they agree on the verdict and the fingerprint for every one.
+
+The real thing is also faster than the approximation. On a mix of ordinary
+values, crawler User-Agents and injections, the port takes 340 to 450 ns per
+call where the old code took 860 to 1,100, in five alternating rounds: about
+2.7 times faster. It flags exactly the injections; the old code also flagged
+two of the crawlers.
+Getting it right and getting it fast were the same change.
+
 ## Built in the open
 
-Much of 0.7.0 came from people who run the engine:
+Much of 0.7.0 and 0.8.0 came from people who run the engine:
 
 - [Philipp Hossner](https://github.com/phihos) compared zentinel-modsec with
   Coraza on CRS 4.25.0 and turned what he found into a series of pull requests:
-  the full-CRS benchmark (#69), the borrowed rules (#75), and fixes to numeric
-  operators, score arithmetic, configuration includes and rule loading
+  the full-CRS benchmark (#69), the borrowed rules (#75), the profile-driven
+  work in #91 to #94, and fixes to numeric operators, score arithmetic,
+  configuration includes and rule loading
   ([#68](https://github.com/zentinelproxy/zentinel-modsec/issues/68) tracks the
   series).
 - [Fizcko](https://github.com/Fizcko) added `ctl:ruleRemoveByTag`,
@@ -197,12 +247,10 @@ Much of 0.7.0 came from people who run the engine:
   ([#67](https://github.com/zentinelproxy/zentinel-modsec/pull/67)), the
   tag-based runtime exclusions that CRS rule exclusions and plugins rely on.
 - [PQCrypta](https://github.com/PQCrypta), who use the engine in their own
-  proxy, found that regex key selections compared case-sensitively
-  where v3 does not
-  ([#83](https://github.com/zentinelproxy/zentinel-modsec/pull/83)), and that
-  `@detectSQLi` flags ordinary crawler User-Agents that libinjection itself
-  lets through
-  ([#84](https://github.com/zentinelproxy/zentinel-modsec/issues/84)).
+  proxy, found that regex key selections compared case-sensitively where v3
+  does not ([#83](https://github.com/zentinelproxy/zentinel-modsec/pull/83),
+  17 more CRS cases in 0.8.0), and reported the crawler false positives that
+  led to the libinjection port.
 - [dai-yamashita](https://github.com/dai-yamashita) kept the libmodsecurity
   agent building, and made it report which rule blocked a request.
 
@@ -211,14 +259,17 @@ both, and of measuring one against the other.
 
 ## What is left
 
-235 of the 5,184 CRS cases still fail, and 41 are skipped because the test
-harness cannot yet drive them. The `@detectSQLi` false positives in #84 are the
-most visible open problem, because a false positive blocks a real request. The
-known differences from v3 are listed, with the v3 source location for each, in
-the compatibility document.
+215 of the 5,184 CRS cases still fail, and 41 are skipped because the test
+harness cannot yet drive them. `@detectXSS` is still an approximation of
+libinjection, not a port, and is next. Parsing rules is no faster than
+libmodsecurity's, a one-off cost at load that we have not optimized. And the
+remaining known differences from v3, such as case folding beyond ASCII in regex
+key selections, are listed with the v3 source location for each in the
+compatibility document.
 
 The goal for zentinel-modsec is easy to state and hard to finish: the same
-verdicts as libmodsecurity on the CRS suite, with no C underneath, at a speed
-we measured on the real rule set. The benchmarks in this post are in the
-repository, and so is the conformance gate. If you run the engine and see it
-disagree with libmodsecurity, that is the most useful bug report we can get.
+verdicts as libmodsecurity, with no C underneath, at a speed we measured on the
+real rule set. The benchmarks in this post are in the repository, and so is
+the conformance gate. If you run the engine and see it disagree with
+libmodsecurity, that is the most useful bug report we can get. Much of this
+release started as one.
