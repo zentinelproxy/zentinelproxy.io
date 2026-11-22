@@ -113,8 +113,9 @@
             <p class="hero-subtitle">
                 Explicit configuration you can check before it runs, bounded
                 memory and timeouts, and WAF, auth and rate limiting in isolated agents
-                that can't take the proxy down. Built on Cloudflare's Pingora for
-                teams who want an edge they can reason about.
+                that can't take the proxy down. The same gate for browsers, APIs and
+                <a href="/agentic/">agent and model traffic</a>. Built on Cloudflare's
+                Pingora for teams who want an edge they can reason about.
             </p>
             <div class="hero-actions">
                 <a href="/customize/" class="btn btn-gradient">
@@ -260,13 +261,63 @@
             <ul class="use-chips">
                 <li>API gateway</li>
                 <li>Edge security &amp; WAF</li>
-                <li>LLM &amp; MCP gateway</li>
+                <li><a href="/agentic/">LLM, MCP &amp; A2A gateway</a></li>
                 <li>Static + dynamic sites</li>
                 <li><a href="/control-plane/">Fleet with a control plane</a></li>
             </ul>
             <a href="/features/" class="pillars-foot__link">
                 See all features
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </a>
+        </div>
+    </div>
+</section>
+
+<section class="pillars" id="agentic">
+    <div class="container">
+        <div class="section-header">
+            <h2>The transit point for agent traffic</h2>
+            <p>
+                Agents calling tools, agents talking to agents, prompts billed
+                by the token: it all crosses the proxy. Zentinel reads what is
+                being invoked and applies policy in the protocol's own terms.
+            </p>
+        </div>
+        <div class="pillars-grid">
+            <article class="pillar-card">
+                <h3>MCP tool calls</h3>
+                <p>
+                    Allow or deny tools per route, decided from the request body,
+                    not from headers a client can set. Per-tool rate limits and
+                    metrics, a tool list cut to what the route permits, and
+                    several MCP servers behind one endpoint.
+                </p>
+            </article>
+            <article class="pillar-card">
+                <h3>Agent-to-agent (A2A)</h3>
+                <p>
+                    Method allow and deny lists for A2A's JSON-RPC binding, read
+                    from the body. Unknown methods pass by default so new agents
+                    are not blocked by an old proxy, or fail closed if you prefer.
+                </p>
+            </article>
+            <article class="pillar-card">
+                <h3>LLM requests</h3>
+                <p>
+                    Rate limits and budgets counted in tokens, per key or tenant,
+                    including streamed responses. Cost attribution per model,
+                    routing by model name, and load balancing by tokens queued.
+                </p>
+            </article>
+        </div>
+        <div class="pillars-foot">
+            <p class="pillars-foot__lead">
+                Content checks such as prompt-injection and PII detection run in
+                an isolated agent, like the WAF. The page says what works today
+                and what does not yet.
+            </p>
+            <a href="/agentic/" class="pillars-foot__link">
+                Agent and model traffic
             </a>
         </div>
     </div>

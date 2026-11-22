@@ -490,6 +490,24 @@
 
                 <div class="feature-item">
                     <div class="feature-header">
+                        <h3>Agentic Protocols (MCP, A2A)</h3>
+                        <a href="https://github.com/zentinelproxy/zentinel/blob/main/crates/proxy/src/agentic/mod.rs" class="source-link" target="_blank" rel="noopener">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7h3a5 5 0 0 1 5 5 5 5 0 0 1-5 5h-3m-6 0H6a5 5 0 0 1-5-5 5 5 0 0 1 5-5h3"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                            agentic/mod.rs
+                        </a>
+                    </div>
+                    <p class="feature-description">Policy for agent traffic, in the protocol's own terms. <a href="/agentic/">More</a>.</p>
+                    <ul class="feature-list">
+                        <li>MCP method and tool allow/deny, resolved from the request body</li>
+                        <li>Tool-list filtering, per-tool rate limits and metrics</li>
+                        <li>Several MCP servers behind one endpoint, with declared tool prefixes</li>
+                        <li>MCP-aware health checks</li>
+                        <li>A2A method allow/deny</li>
+                    </ul>
+                </div>
+
+                <div class="feature-item">
+                    <div class="feature-header">
                         <h3>LLM/Inference Token-Based Rate Limiting</h3>
                         <a href="https://github.com/zentinelproxy/zentinel/blob/main/crates/proxy/src/inference/mod.rs" class="source-link" target="_blank" rel="noopener">
                             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7h3a5 5 0 0 1 5 5 5 5 0 0 1-5 5h-3m-6 0H6a5 5 0 0 1-5-5 5 5 0 0 1 5-5h3"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
