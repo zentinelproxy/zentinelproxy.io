@@ -77,6 +77,9 @@ name = "Explore"
 name = "Features"
 url = "/features/"
 [[extra.nav_links.children]]
+name = "Agent & Model Traffic"
+url = "/agentic/"
+[[extra.nav_links.children]]
 name = "Config Converter"
 url = "/converter/"
 [[extra.nav_links.children]]
