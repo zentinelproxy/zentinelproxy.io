@@ -28,6 +28,59 @@
         </div>
     </section>
 
+    <!-- Screenshots -->
+    <section class="cp-section">
+        <div class="container">
+            <figure class="cp-gallery__lead">
+                    <picture class="cp-shot cp-shot--dark">
+                        <source type="image/avif" srcset="/img/control-plane/dashboard-dark-960.avif 960w, /img/control-plane/dashboard-dark-1440.avif 1440w" sizes="(max-width: 1240px) 100vw, 1200px">
+                        <img src="/img/control-plane/dashboard-dark-1440.png" alt="Dashboard: fleet health, drift, active rollouts and recent activity across projects." width="1440" height="900" loading="eager" decoding="async">
+                    </picture>
+                    <picture class="cp-shot cp-shot--light">
+                        <source type="image/avif" srcset="/img/control-plane/dashboard-light-960.avif 960w, /img/control-plane/dashboard-light-1440.avif 1440w" sizes="(max-width: 1240px) 100vw, 1200px">
+                        <img src="/img/control-plane/dashboard-light-1440.png" alt="Dashboard: fleet health, drift, active rollouts and recent activity across projects." width="1440" height="900" loading="lazy" decoding="async">
+                    </picture>
+                <figcaption>Dashboard: fleet health, drift, active rollouts and recent activity across projects.</figcaption>
+            </figure>
+            <div class="cp-gallery">
+                <figure class="cp-gallery__item">
+                    <picture class="cp-shot cp-shot--dark">
+                        <source type="image/avif" srcset="/img/control-plane/rollout-detail-dark-960.avif 960w, /img/control-plane/rollout-detail-dark-1440.avif 1440w" sizes="(max-width: 768px) 100vw, 400px">
+                        <img src="/img/control-plane/rollout-detail-dark-1440.png" alt="A rolling rollout in progress, batch by batch, with pause, cancel and rollback." width="1440" height="900" loading="lazy" decoding="async">
+                    </picture>
+                    <picture class="cp-shot cp-shot--light">
+                        <source type="image/avif" srcset="/img/control-plane/rollout-detail-light-960.avif 960w, /img/control-plane/rollout-detail-light-1440.avif 1440w" sizes="(max-width: 768px) 100vw, 400px">
+                        <img src="/img/control-plane/rollout-detail-light-1440.png" alt="A rolling rollout in progress, batch by batch, with pause, cancel and rollback." width="1440" height="900" loading="lazy" decoding="async">
+                    </picture>
+                    <figcaption>A rolling rollout in progress, batch by batch, with pause, cancel and rollback.</figcaption>
+                </figure>
+                <figure class="cp-gallery__item">
+                    <picture class="cp-shot cp-shot--dark">
+                        <source type="image/avif" srcset="/img/control-plane/bundle-diff-dark-960.avif 960w, /img/control-plane/bundle-diff-dark-1440.avif 1440w" sizes="(max-width: 768px) 100vw, 400px">
+                        <img src="/img/control-plane/bundle-diff-dark-1440.png" alt="Two bundles compared before a rollout: the KDL that changed." width="1440" height="900" loading="lazy" decoding="async">
+                    </picture>
+                    <picture class="cp-shot cp-shot--light">
+                        <source type="image/avif" srcset="/img/control-plane/bundle-diff-light-960.avif 960w, /img/control-plane/bundle-diff-light-1440.avif 1440w" sizes="(max-width: 768px) 100vw, 400px">
+                        <img src="/img/control-plane/bundle-diff-light-1440.png" alt="Two bundles compared before a rollout: the KDL that changed." width="1440" height="900" loading="lazy" decoding="async">
+                    </picture>
+                    <figcaption>Two bundles compared before a rollout: the KDL that changed.</figcaption>
+                </figure>
+                <figure class="cp-gallery__item">
+                    <picture class="cp-shot cp-shot--dark">
+                        <source type="image/avif" srcset="/img/control-plane/node-detail-dark-960.avif 960w, /img/control-plane/node-detail-dark-1440.avif 1440w" sizes="(max-width: 768px) 100vw, 400px">
+                        <img src="/img/control-plane/node-detail-dark-1440.png" alt="One node: the bundle it runs, its labels and capabilities, and its event history." width="1440" height="900" loading="lazy" decoding="async">
+                    </picture>
+                    <picture class="cp-shot cp-shot--light">
+                        <source type="image/avif" srcset="/img/control-plane/node-detail-light-960.avif 960w, /img/control-plane/node-detail-light-1440.avif 1440w" sizes="(max-width: 768px) 100vw, 400px">
+                        <img src="/img/control-plane/node-detail-light-1440.png" alt="One node: the bundle it runs, its labels and capabilities, and its event history." width="1440" height="900" loading="lazy" decoding="async">
+                    </picture>
+                    <figcaption>One node: the bundle it runs, its labels and capabilities, and its event history.</figcaption>
+                </figure>
+            </div>
+            <p class="cp-gallery__note">Screenshots from a local instance with simulated nodes.</p>
+        </div>
+    </section>
+
     <!-- How It Works -->
     <section class="cp-section">
         <div class="container">
@@ -512,6 +565,41 @@ POST /api/v1/graphql                           # GraphQL endpoint</code></pre>
     margin-top: 1.5rem;
     color: var(--z-muted);
     font-style: italic;
+}
+
+/* Screenshots: one set per theme, shown the same way the tokens switch. */
+.cp-shot--light { display: none; }
+[data-theme="light"] .cp-shot--dark { display: none; }
+[data-theme="light"] .cp-shot--light { display: block; }
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme]) .cp-shot--dark { display: none; }
+    :root:not([data-theme]) .cp-shot--light { display: block; }
+}
+.cp-shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 10px;
+    border: 1px solid var(--z-border);
+}
+.cp-gallery__lead { margin: 0 0 1.5rem; }
+.cp-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    gap: 1.5rem;
+}
+.cp-gallery__item { margin: 0; }
+.cp-gallery figcaption,
+.cp-gallery__lead figcaption {
+    margin-top: 0.6rem;
+    font-size: 0.875rem;
+    color: var(--z-muted);
+}
+.cp-gallery__note {
+    margin-top: 1rem;
+    font-size: 0.8rem;
+    color: var(--z-muted);
+    text-align: center;
 }
 
 /* Architecture */
