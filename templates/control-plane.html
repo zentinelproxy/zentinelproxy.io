@@ -85,31 +85,31 @@
                 Architecture
             </h2>
             <div class="cp-architecture">
-                <pre><code>┌─────────────────────────────────────────────────┐
-│              Control Plane (Phoenix)             │
-│                                                  │
-│  ┌──────────┐  ┌──────────┐  ┌───────────────┐  │
-│  │ LiveView │  │ REST API │  │    GitOps     │  │
-│  │    UI    │  │ GraphQL  │  │   Webhooks    │  │
-│  └────┬─────┘  └─────┬────┘  └────────┬──────┘  │
-│       │              │                │          │
-│  ┌────┴──────────────┴────────────────┴───────┐  │
-│  │           Contexts (Business Logic)        │  │
-│  │  Bundles · Nodes · Rollouts · Audit · WAF  │  │
-│  └────┬──────────────┬────────────────────────┘  │
-│       │              │                           │
-│  ┌────┴─────┐  ┌─────┴──────┐                    │
-│  │ Postgres │  │  S3/MinIO  │                    │
-│  │  (state) │  │ (bundles)  │                    │
-│  └──────────┘  └────────────┘                    │
-└─────────────────────────────────────────────────┘
-         │                          ▲
-         │  Rollout assigns bundle  │  Heartbeat + status
-         ▼                          │
-┌─────────────┐  ┌─────────────┐  ┌─────────────┐
-│  Zentinel   │  │  Zentinel   │  │  Zentinel   │
-│   Node A    │  │   Node B    │  │   Node C    │
-└─────────────┘  └─────────────┘  └─────────────┘</code></pre>
+                <pre><code>┌─────────────────────────────────────────────────────┐
+│               Control Plane (Phoenix)               │
+│                                                     │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  │
+│  │   LiveView  │  │   REST API  │  │    GitOps   │  │
+│  │      UI     │  │   GraphQL   │  │   webhooks  │  │
+│  └──────┬──────┘  └──────┬──────┘  └──────┬──────┘  │
+│         │                │                │         │
+│  ┌──────┴────────────────┴────────────────┴──────┐  │
+│  │           Contexts (business logic)           │  │
+│  │    Bundles · Nodes · Rollouts · Audit · WAF   │  │
+│  └──────┬────────────────┬────────────────┬──────┘  │
+│         │                │                │         │
+│  ┌──────┴──────┐  ┌──────┴──────┐  ┌──────┴──────┐  │
+│  │  PostgreSQL │  │  S3 storage │  │  Oban jobs  │  │
+│  │   (state)   │  │  (bundles)  │  │  (rollouts) │  │
+│  └─────────────┘  └─────────────┘  └─────────────┘  │
+└─────────────────────────────────────────────────────┘
+          │                                 ▲
+          │  bundles            heartbeat   │
+          ▼                      + status   │
+   ┌─────────────┐  ┌─────────────┐  ┌─────────────┐
+   │   Zentinel  │  │   Zentinel  │  │   Zentinel  │
+   │    node A   │  │    node B   │  │    node C   │
+   └─────────────┘  └─────────────┘  └─────────────┘</code></pre>
             </div>
         </div>
     </section>
@@ -523,14 +523,24 @@ POST /api/v1/graphql                           # GraphQL endpoint</code></pre>
 }
 
 .cp-architecture pre {
-    margin: 0;
+    margin: 0 auto;
+    width: max-content;
     white-space: pre;
+    /* The row height comes from the pre's line box, not the inline code. */
+    font-size: 0.8rem;
+    line-height: 1.1;
 }
 
 .cp-architecture code {
-    font-family: var(--z-font-mono);
+    display: block;
+    /* Not --z-font-mono: Atkinson Hyperlegible Mono has no box-drawing
+       glyphs, so the browser takes them from a fallback font with a
+       different advance width and the boxes fall apart. These system
+       monospace fonts all carry U+2500-U+257F at the cell width. */
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace;
     font-size: 0.8rem;
-    line-height: 1.5;
+    /* Tight enough that the vertical box lines meet between rows. */
+    line-height: 1.1;
     color: var(--z-code-fg);
 }
 
