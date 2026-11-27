@@ -22,7 +22,7 @@ The index of every page is at https://zentinelproxy.io/llms.txt; the documentati
 # Agent and model traffic
 
 URL: https://zentinelproxy.io/agentic/
-Updated: 2026-11-22
+Updated: 2026-11-27
 
 > Zentinel as the transit point for agentic traffic: policy, limits and metrics for MCP tool calls, A2A methods and LLM requests, with the same bounded, explicit behaviour as the rest of the proxy. What works today, and what does not yet.
 
@@ -36,9 +36,11 @@ This page says what Zentinel does with that traffic today, and, as plainly, [wha
 
 The [Model Context Protocol](https://modelcontextprotocol.io/) is how agents call tools. Zentinel sits in front of one MCP server or several and, for each request:
 
+- **accepts the protocol revisions clients speak.** `2025-03-26`, `2025-06-18`, `2025-11-25` and `2026-07-28` (and a request without the version header, which the specification says to take as `2025-03-26`) all get the same policy. Set `require-validated-version #true` to accept only `2026-07-28` and later.
 - **decides from the body.** MCP mirrors the method and tool name into HTTP headers so that intermediaries can route on them. A gateway that trusts those headers enforces policy on what the client *says* it is calling. Zentinel resolves the call from the body and refuses a request whose headers disagree ([why this matters](https://zentinelproxy.io/blog/header-says-read-body-says-delete/)).
 - **allows or denies methods and tools** per route, and cuts `tools/list` down to what the route permits, so an agent is not shown a tool it may not call.
 - **rate-limits per tool**, with the tool as part of the key (`client-ip-and-mcp-tool`), and exports **metrics per tool**.
+- **sends tool calls to the route's [agents](https://zentinelproxy.io/#agents)** (a WAF, a content scanner, your own) before the server sees them.
 - **health-checks the server in MCP**, not just its TCP port.
 - **presents several servers as one endpoint.** Tools get a declared prefix, the merged `tools/list` shows them side by side, and each call goes to the server that owns the tool.
 
@@ -61,7 +63,7 @@ route "mcp" {
 }
 ```
 
-A client sees `docs.search` and `warehouse.query` in one list, from two servers. If one server is down, its tools drop out of the listing and calls to it fail fast; the other server is unaffected.
+A client sees `docs.search` and `warehouse.query` in one list, from two servers. If one server is down, its tools drop out of the listing; the other server is unaffected. Policy, per-tool limits and agents apply to every call exactly as on a route with one server (since 26.11_11; see [GHSA-22x2-x9p8-m3q4](https://github.com/zentinelproxy/zentinel/security/advisories/GHSA-22x2-x9p8-m3q4) for earlier versions).
 
 Reference: [agentic configuration](https://docs.zentinelproxy.io/configuration/agentic/).
 
@@ -87,7 +89,7 @@ Unknown methods are allowed by default, because the protocol is young and a prox
 
 ## LLM requests: tokens, not requests
 
-A rate limit that counts requests says little about an API billed by the token. On a route with `service-type "inference"`, Zentinel counts tokens from the provider's response (OpenAI and Anthropic formats, including streamed responses) and applies limits in those units:
+A rate limit that counts requests says little about an API billed by the token. On a route with `service-type "inference"`, Zentinel estimates a request's tokens from its prompt before it is sent, corrects the count with the usage the provider reports (OpenAI and Anthropic formats, JSON and streamed responses), and applies limits in those units:
 
 ```kdl
 route "openai-chat" {
@@ -103,28 +105,36 @@ route "openai-chat" {
         rate-limit {
             tokens-per-minute 100000
             burst-tokens 20000
-            key "header:X-API-Key"
         }
         budget {
             limit 10000000
             period "monthly"
-            key "header:X-Org-Id"
         }
-        routing {
-            strategy "least_tokens_queued"
+        guardrails {
+            prompt-injection {
+                enabled #true
+                agent "ai-gateway"
+                action "block"
+            }
+            pii-detection {
+                enabled #true
+                agent "ai-gateway"
+                action "block"
+            }
         }
     }
 }
 ```
 
-- **Token rate limits** per key, with a burst allowance.
-- **Token budgets** per tenant over an hour, a day or a month.
+- **Token rate limits** per client address, with a burst allowance. The prompt counts: a request that would exceed the limit is refused before it reaches the provider.
+- **Token budgets** per client address over an hour, a day or a month, from the usage the provider reports.
 - **Cost attribution** from per-model prices you configure, exported as metrics.
-- **Routing by model name**, with a fallback mapping to another upstream, and load balancing by tokens queued for self-hosted models.
+- **Routing by model name**, taken from the `x-model` header or the request body's `model`.
+- **Prompt and PII checks before the provider**, through a guardrail agent: a prompt flagged as an injection attempt, or one carrying personal data, is refused with the status you configure, and the agent's `failure-mode` decides what happens when it cannot answer.
 
 ## Content safety runs in agents
 
-Zentinel decides whether a call may be made. Whether its *contents* are safe is a different question, and it is answered outside the dataplane, by an [agent](https://zentinelproxy.io/#agents): a separate process with its own timeout and failure mode. The [AI gateway agent](https://registry.zentinelproxy.io/ai-gateway/) checks prompts for injection and jailbreak patterns, detects PII, and validates requests against the OpenAI and Anthropic schemas. A slow or crashed safety check cannot take the proxy down, and you choose per route whether its failure blocks the request or lets it through.
+Zentinel decides whether a call may be made. Whether its *contents* are safe is a different question, and it is answered outside the dataplane, by an [agent](https://zentinelproxy.io/#agents): a separate process with its own timeout and failure mode. The `guardrails` block above sends the prompt to one before the provider is contacted. The [AI gateway agent](https://registry.zentinelproxy.io/ai-gateway/) checks prompts for injection and jailbreak patterns, detects PII, and validates requests against the OpenAI and Anthropic schemas. A slow or crashed safety check cannot take the proxy down, and you choose per route whether its failure blocks the request or lets it through.
 
 ## What it does not do yet
 
@@ -136,10 +146,11 @@ A page like this is only useful if it is as clear about the gaps. These are trac
 | **A per-tool audit trail.** Tool calls are counted in metrics; there is no audit event per call with the caller's identity. | [#794](https://github.com/zentinelproxy/zentinel/issues/794) |
 | **Stream resumption and server-initiated requests** on an endpoint that fronts several MCP servers. | [#795](https://github.com/zentinelproxy/zentinel/issues/795) |
 | **A2A at the level of MCP.** Method allow and deny lists only: no per-method rate limits, no agent-card policy. | [#796](https://github.com/zentinelproxy/zentinel/issues/796) |
-| **The built-in prompt check on inference routes.** It ran before the body was read, so it never ran; use the AI gateway agent until the fix ships. | [#763](https://github.com/zentinelproxy/zentinel/issues/763) |
+| **Token limits and budgets per API key or tenant.** Both are kept per client address; clients behind one address share them. | [#861](https://github.com/zentinelproxy/zentinel/issues/861) |
+| **Fallback model mapping and least-tokens load balancing.** Both are accepted in configuration but do not take effect yet: the fallback upstream receives the original model, and least-tokens balancing picks the first target. | [#862](https://github.com/zentinelproxy/zentinel/issues/862) |
 | **Provider translation, virtual keys, semantic caching.** Zentinel does not turn one provider's API into another's or issue its own keys. Whether it should is an open design question. | [#797](https://github.com/zentinelproxy/zentinel/issues/797) |
 | **Serving non-MCP systems as MCP.** | [#443](https://github.com/zentinelproxy/zentinel/issues/443) |
-| **PII redaction** in the AI gateway agent, which today blocks or logs. | [ai-gateway#8](https://github.com/zentinelproxy/zentinel-agent-ai-gateway/issues/8) |
+| **PII redaction.** PII is blocked or logged; `action "redact"` is refused when the configuration loads. | [ai-gateway#8](https://github.com/zentinelproxy/zentinel-agent-ai-gateway/issues/8) |
 
 ## Further reading
 
