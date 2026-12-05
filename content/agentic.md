@@ -2,7 +2,7 @@
 title = "Agent and model traffic"
 description = "Zentinel as the transit point for agentic traffic: policy, limits and metrics for MCP tool calls, A2A methods and LLM requests, with the same bounded, explicit behaviour as the rest of the proxy. What works today, and what does not yet."
 template = "page.html"
-updated = 2026-11-27
+updated = 2026-12-05
 +++
 
 More and more of the traffic that crosses a proxy is not a browser asking for a page. It is an agent calling a tool, an agent talking to another agent, or an application sending a prompt that is billed by the token. All three run over HTTP, and all three pass through the same place: the proxy in front of the servers that answer them.
@@ -21,6 +21,9 @@ The [Model Context Protocol](https://modelcontextprotocol.io/) is how agents cal
 - **rate-limits per tool**, with the tool as part of the key (`client-ip-and-mcp-tool`), and exports **metrics per tool**.
 - **sends tool calls to the route's [agents](/#agents)** (a WAF, a content scanner, your own) before the server sees them.
 - **health-checks the server in MCP**, not just its TCP port.
+- **knows who is calling.** A route can be an OAuth protected resource (RFC 9728) that accepts only access tokens from your authorization server, with **grants** by scope, client or subject, each with its own methods and tools. A caller's `tools/list` shows only what its grants allow.
+- **holds the upstream credentials.** A static token, or tokens the proxy fetches itself with the OAuth client credentials grant, is sent to the upstream MCP server; the client's own `Authorization` header never is.
+- **writes an audit event for every tool call**: the caller, the tool, the decision and the status, never the arguments or the result.
 - **presents several servers as one endpoint.** Tools get a declared prefix, the merged `tools/list` shows them side by side, and each call goes to the server that owns the tool.
 
 ```kdl
@@ -64,7 +67,7 @@ route "a2a" {
 }
 ```
 
-Unknown methods are allowed by default, because the protocol is young and a proxy that refuses every method newer than itself gets in the way of upgrading the agents behind it. Set `unknown-methods "deny"` where you would rather fail closed.
+A2A routes have the same tools as MCP routes: rate limits keyed on the method (`client-ip-and-a2a-method`), metrics per method, an agent card that advertises the proxy's URL and turns off capabilities the route refuses, and a health check that reads the agent card. Unknown methods are allowed by default, because the protocol is young and a proxy that refuses every method newer than itself gets in the way of upgrading the agents behind it. Set `unknown-methods "deny"` where you would rather fail closed.
 
 ## LLM requests: tokens, not requests
 
@@ -105,10 +108,11 @@ route "openai-chat" {
 }
 ```
 
-- **Token rate limits** per client address, with a burst allowance. The prompt counts: a request that would exceed the limit is refused before it reaches the provider.
-- **Token budgets** per client address over an hour, a day or a month, from the usage the provider reports.
+- **Token rate limits** per client address or per API key or tenant header (`key "header:<name>"`, hashed), with a burst allowance. The prompt counts: a request that would exceed the limit is refused before it reaches the provider.
+- **Token budgets** per client address or tenant over an hour, a day or a month, from the usage the provider reports, optionally carrying unused tokens over.
 - **Cost attribution** from per-model prices you configure, exported as metrics.
 - **Routing by model name**, taken from the `x-model` header or the request body's `model`.
+- **Failover between providers** on a connection error, a status you list or no healthy target, with the model name mapped for the fallback provider, and **least-tokens balancing** across targets.
 - **Prompt and PII checks before the provider**, through a guardrail agent: a prompt flagged as an injection attempt, or one carrying personal data, is refused with the status you configure, and the agent's `failure-mode` decides what happens when it cannot answer.
 
 ## Content safety runs in agents
@@ -121,18 +125,15 @@ A page like this is only useful if it is as clear about the gaps. These are trac
 
 | Not yet | Tracked in |
 |---|---|
-| **MCP authorization.** Tool policy is per route, not per caller: Zentinel does not act as an OAuth protected resource for MCP or scope tools per client. | [#793](https://github.com/zentinelproxy/zentinel/issues/793) |
-| **A per-tool audit trail.** Tool calls are counted in metrics; there is no audit event per call with the caller's identity. | [#794](https://github.com/zentinelproxy/zentinel/issues/794) |
-| **Stream resumption and server-initiated requests** on an endpoint that fronts several MCP servers. | [#795](https://github.com/zentinelproxy/zentinel/issues/795) |
-| **A2A at the level of MCP.** Method allow and deny lists only: no per-method rate limits, no agent-card policy. | [#796](https://github.com/zentinelproxy/zentinel/issues/796) |
-| **Token limits and budgets per API key or tenant.** Both are kept per client address; clients behind one address share them. | [#861](https://github.com/zentinelproxy/zentinel/issues/861) |
-| **Fallback model mapping and least-tokens load balancing.** Both are accepted in configuration but do not take effect yet: the fallback upstream receives the original model, and least-tokens balancing picks the first target. | [#862](https://github.com/zentinelproxy/zentinel/issues/862) |
-| **Provider translation, virtual keys, semantic caching.** Zentinel does not turn one provider's API into another's or issue its own keys. Whether it should is an open design question. | [#797](https://github.com/zentinelproxy/zentinel/issues/797) |
+| **Provider translation, virtual keys, response caching.** Zentinel does not turn one provider's API into another's or issue its own keys. Whether and where it should is an open design question. | [#797](https://github.com/zentinelproxy/zentinel/issues/797) |
 | **Serving non-MCP systems as MCP.** | [#443](https://github.com/zentinelproxy/zentinel/issues/443) |
 | **PII redaction.** PII is blocked or logged; `action "redact"` is refused when the configuration loads. | [ai-gateway#8](https://github.com/zentinelproxy/zentinel-agent-ai-gateway/issues/8) |
 
+MCP authorization and per-caller tool scoping ([#793](https://github.com/zentinelproxy/zentinel/issues/793)), the per-tool audit trail ([#794](https://github.com/zentinelproxy/zentinel/issues/794)), stream resumption on multiplexed routes ([#795](https://github.com/zentinelproxy/zentinel/issues/795)), A2A parity with MCP ([#796](https://github.com/zentinelproxy/zentinel/issues/796)), per-tenant token limits ([#861](https://github.com/zentinelproxy/zentinel/issues/861)) and fallback model mapping and least-tokens balancing ([#862](https://github.com/zentinelproxy/zentinel/issues/862)) were on this list until 26.11_13 and are done.
+
 ## Further reading
 
+- [Agent Traffic Is Traffic](@/blog/agent-traffic-is-traffic.md): what Zentinel does for MCP, A2A and LLM traffic today, and what is being discussed.
 - [A Gateway for Agentic Protocols](@/blog/the-gateway-for-agentic-protocols.md): what shipped for MCP and why.
 - [Header Says Read, Body Says Delete](@/blog/header-says-read-body-says-delete.md): the MCP header/body desync and what Zentinel does about it.
 - [Agentic configuration reference](https://docs.zentinelproxy.io/configuration/agentic/).
