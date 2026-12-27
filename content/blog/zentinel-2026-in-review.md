@@ -8,7 +8,7 @@ tags = ["release", "roadmap", "community", "agentic", "security"]
 +++
 
 Zentinel started 2026 as version 26.01_0, a young reverse proxy under another
-name. It ends the year at 26.12_24, after 121 releases and with 13 outside
+name. It ends the year at 26.12_25, after 122 releases and with 13 outside
 contributors. This post covers what you can do with it today, how it got there,
 and what we want to work on in 2027.
 
