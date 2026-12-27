@@ -370,7 +370,7 @@ Published: 2026-12-27
 > What you can run with Zentinel at the end of 2026: a proxy with 24 agents, a WAF in Rust that loads the stock OWASP Core Rule Set, and a gateway for MCP, A2A and LLM traffic. How the year went, who built it, and what we want to work on in 2027.
 
 Zentinel started 2026 as version 26.01_0, a young reverse proxy under another
-name. It ends the year at 26.12_24, after 121 releases and with 13 outside
+name. It ends the year at 26.12_25, after 122 releases and with 13 outside
 contributors. This post covers what you can do with it today, how it got there,
 and what we want to work on in 2027.
 
